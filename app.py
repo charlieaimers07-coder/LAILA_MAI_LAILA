@@ -512,8 +512,8 @@ def status():
 
 start_monitor()
 send_telegram(
-    "✅ Render Monitor connected to the selected group topic Darling >_<! \n"
-    "❤️ How Are You My Baby 😘 (>.<)"
+    "✅ Render Monitor connected to the selected group topic Darling (>_<)! \n\n"
+    "❤️ How Are You My Baby😘? (>.<) "
 )
 
 # ==================================================
