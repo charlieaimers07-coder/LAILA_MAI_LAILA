@@ -449,7 +449,7 @@ def status():
 
 start_monitor()
 
-
+send_telegram("✅ Render Monitor Bot connected successfully!")
 # --------------------------------------------------
 # LOCAL EXECUTION
 # --------------------------------------------------
