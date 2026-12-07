@@ -52,7 +52,13 @@ def send_telegram(message):
             timeout=15
         )
 
-        response.raise_for_status()
+        if not response.ok:
+            logging.error(
+                "Telegram API error: HTTP %s | %s",
+                response.status_code,
+                response.text
+            )
+    return False
 
         result = response.json()
 
