@@ -509,7 +509,9 @@ def status():
 # ==================================================
 
 start_monitor()
-
+send_telegram(
+    "✅ Render Monitor connected to the selected group topic!"
+)
 
 # ==================================================
 # LOCAL EXECUTION
