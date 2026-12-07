@@ -12,9 +12,9 @@ from flask import Flask, jsonify
 
 app = Flask(__name__)
 
-# --------------------------------------------------
+# ==================================================
 # CONFIGURATION
-# --------------------------------------------------
+# ==================================================
 
 logging.basicConfig(
     level=logging.INFO,
@@ -23,6 +23,11 @@ logging.basicConfig(
 
 BOT_TOKEN = os.getenv("TG_BOT_TOKEN", "").strip()
 ADMIN_CHAT_ID = os.getenv("ADMIN_TELEGRAM_CHAT_ID", "").strip()
+
+# Telegram Forum Topic ID
+ADMIN_TOPIC_ID = os.getenv(
+    "ADMIN_TELEGRAM_TOPIC_ID", ""
+).strip()
 
 CHECK_INTERVAL = max(
     30, int(os.getenv("CHECK_INTERVAL_SECONDS", "300"))
@@ -33,7 +38,9 @@ TIMEOUT = max(
 )
 
 try:
-    TARGETS = json.loads(os.getenv("TARGETS_JSON", "[]"))
+    TARGETS = json.loads(
+        os.getenv("TARGETS_JSON", "[]")
+    )
 except json.JSONDecodeError:
     TARGETS = []
     logging.error("TARGETS_JSON contains invalid JSON.")
@@ -42,9 +49,9 @@ if not isinstance(TARGETS, list):
     TARGETS = []
     logging.error("TARGETS_JSON must be a JSON array.")
 
-# --------------------------------------------------
+# ==================================================
 # GLOBAL STATE
-# --------------------------------------------------
+# ==================================================
 
 url_states = {}
 state_lock = threading.Lock()
@@ -56,31 +63,34 @@ monitor_started = False
 monitor_start_lock = threading.Lock()
 
 
-# --------------------------------------------------
-# TELEGRAM CONFIGURATION CHECK
-# --------------------------------------------------
+# ==================================================
+# TELEGRAM CONFIGURATION
+# ==================================================
 
 def telegram_config_valid():
 
-    if not BOT_TOKEN or not ADMIN_CHAT_ID:
-        logging.error(
-            "Telegram configuration missing. "
-            "Check TG_BOT_TOKEN and ADMIN_TELEGRAM_CHAT_ID."
-        )
+    if not BOT_TOKEN:
+        logging.error("TG_BOT_TOKEN is missing.")
         return False
 
-    if BOT_TOKEN.lower() in ("token", "(token)", "your_bot_token"):
-        logging.error(
-            "TG_BOT_TOKEN contains a placeholder, not a real token."
-        )
+    if not ADMIN_CHAT_ID:
+        logging.error("ADMIN_TELEGRAM_CHAT_ID is missing.")
+        return False
+
+    if BOT_TOKEN.lower() in (
+        "token",
+        "(token)",
+        "your_bot_token"
+    ):
+        logging.error("Invalid placeholder bot token.")
         return False
 
     return True
 
 
-# --------------------------------------------------
-# TELEGRAM NOTIFICATION
-# --------------------------------------------------
+# ==================================================
+# SEND TELEGRAM MESSAGE
+# ==================================================
 
 def send_telegram(message):
 
@@ -91,32 +101,46 @@ def send_telegram(message):
         f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
     )
 
+    payload = {
+        "chat_id": ADMIN_CHAT_ID,
+        "text": message
+    }
+
+    # Send to a particular Telegram group topic
+    if ADMIN_TOPIC_ID:
+
+        try:
+            payload["message_thread_id"] = int(ADMIN_TOPIC_ID)
+
+        except ValueError:
+            logging.error(
+                "ADMIN_TELEGRAM_TOPIC_ID must be numeric."
+            )
+            return False
+
     try:
 
         response = telegram_session.post(
             api_url,
-            json={
-                "chat_id": ADMIN_CHAT_ID,
-                "text": message
-            },
+            json=payload,
             timeout=20
         )
 
         if not response.ok:
 
-            # Telegram returns a useful JSON description
-            # such as "Unauthorized" or "Chat not found".
             try:
                 error_data = response.json()
+
                 description = error_data.get(
-                    "description", response.text
+                    "description",
+                    response.text
                 )
+
             except ValueError:
                 description = response.text
 
             logging.error(
-                "Telegram API rejected message: "
-                "HTTP %s | %s",
+                "Telegram API error: HTTP %s | %s",
                 response.status_code,
                 description
             )
@@ -125,36 +149,54 @@ def send_telegram(message):
 
         try:
             result = response.json()
-        except ValueError:
-            logging.error("Telegram returned invalid JSON.")
-            return False
 
-        if not result.get("ok"):
+        except ValueError:
             logging.error(
-                "Telegram API error: %s",
-                result.get("description", "Unknown error")
+                "Telegram returned invalid JSON."
             )
             return False
 
-        logging.info("Telegram notification delivered successfully.")
+        if not result.get("ok"):
+
+            logging.error(
+                "Telegram rejected message: %s",
+                result.get("description", "Unknown error")
+            )
+
+            return False
+
+        logging.info(
+            "Telegram message sent successfully. "
+            "Chat: %s | Topic: %s",
+            ADMIN_CHAT_ID,
+            ADMIN_TOPIC_ID or "General"
+        )
+
         return True
 
     except requests.exceptions.Timeout:
+
         logging.error("Telegram request timed out.")
         return False
 
     except requests.exceptions.RequestException as error:
-        logging.error("Telegram delivery failed: %s", error)
+
+        logging.error(
+            "Telegram delivery failed: %s",
+            error
+        )
+
         return False
 
 
-# --------------------------------------------------
+# ==================================================
 # URL VALIDATION
-# --------------------------------------------------
+# ==================================================
 
 def validate_url(url):
 
     try:
+
         parsed = urlparse(url)
 
         return (
@@ -166,20 +208,25 @@ def validate_url(url):
         return False
 
 
-# --------------------------------------------------
-# CHECK INDIVIDUAL URL
-# --------------------------------------------------
+# ==================================================
+# CHECK RENDER URL
+# ==================================================
 
 def check_url(target):
 
     url = str(target.get("url", "")).strip()
+
     email = str(
         target.get("email", "Not provided")
     ).strip()
 
     if not url or not validate_url(url):
 
-        logging.error("Invalid URL in TARGETS_JSON: %s", url)
+        logging.error(
+            "Invalid URL in TARGETS_JSON: %s",
+            url
+        )
+
         return
 
     current_status = "down"
@@ -205,6 +252,7 @@ def check_url(target):
         if 200 <= status_code < 400:
 
             current_status = "up"
+
             reason = (
                 f"HTTP {status_code} - Service responding"
             )
@@ -212,6 +260,7 @@ def check_url(target):
         else:
 
             current_status = "down"
+
             reason = (
                 f"HTTP {status_code} - {response.reason}"
             )
@@ -220,7 +269,10 @@ def check_url(target):
 
     except requests.exceptions.Timeout:
 
-        reason = f"Request timed out after {TIMEOUT} seconds"
+        reason = (
+            f"Request timed out after {TIMEOUT} seconds"
+        )
+
         status_code = "Timeout"
 
     except requests.exceptions.SSLError as error:
@@ -251,23 +303,27 @@ def check_url(target):
         reason
     )
 
-    # --------------------------------------------------
+    # ==================================================
     # CHECK PREVIOUS STATUS
-    # --------------------------------------------------
+    # ==================================================
 
     with state_lock:
         previous_status = url_states.get(url)
 
-    # First successful check: establish baseline silently.
+    # First check: establish healthy baseline silently
     if previous_status is None and current_status == "up":
 
         with state_lock:
             url_states[url] = "up"
 
-        logging.info("Initial status recorded as UP: %s", url)
+        logging.info(
+            "Initial status recorded as UP: %s",
+            url
+        )
+
         return
 
-    # No notification if status has not changed.
+    # No alert if status has not changed
     if previous_status == current_status:
         return
 
@@ -275,9 +331,9 @@ def check_url(target):
         timezone.utc
     ).strftime("%Y-%m-%d %H:%M:%S UTC")
 
-    # --------------------------------------------------
-    # DOWN NOTIFICATION
-    # --------------------------------------------------
+    # ==================================================
+    # DOWN ALERT
+    # ==================================================
 
     if current_status == "down":
 
@@ -291,9 +347,9 @@ def check_url(target):
             f"🕒 Time: {timestamp}\n"
         )
 
-    # --------------------------------------------------
-    # RECOVERY NOTIFICATION
-    # --------------------------------------------------
+    # ==================================================
+    # RECOVERY ALERT
+    # ==================================================
 
     else:
 
@@ -306,18 +362,16 @@ def check_url(target):
             f"🕒 Time: {timestamp}\n"
         )
 
-    # Update state only when notification succeeds.
-    # If Telegram fails, the next monitoring cycle retries.
-
+    # Update status only after successful Telegram delivery
     if send_telegram(message):
 
         with state_lock:
             url_states[url] = current_status
 
 
-# --------------------------------------------------
+# ==================================================
 # MONITORING CYCLE
-# --------------------------------------------------
+# ==================================================
 
 def monitoring_cycle():
 
@@ -347,9 +401,9 @@ def monitoring_cycle():
     logging.info("Monitoring cycle completed.")
 
 
-# --------------------------------------------------
+# ==================================================
 # BACKGROUND MONITOR
-# --------------------------------------------------
+# ==================================================
 
 def monitor_loop():
 
@@ -365,15 +419,21 @@ def monitor_loop():
         cycle_start = time.monotonic()
 
         try:
+
             monitoring_cycle()
 
         except Exception:
-            logging.exception("Monitoring cycle failed.")
+
+            logging.exception(
+                "Monitoring cycle failed."
+            )
 
         elapsed = time.monotonic() - cycle_start
 
-        # Maintain approximately fixed cycle start intervals.
-        sleep_time = max(1, CHECK_INTERVAL - elapsed)
+        sleep_time = max(
+            1,
+            CHECK_INTERVAL - elapsed
+        )
 
         logging.info(
             "Next monitoring cycle in %.1f seconds.",
@@ -403,9 +463,9 @@ def start_monitor():
         thread.start()
 
 
-# --------------------------------------------------
+# ==================================================
 # FLASK ROUTES
-# --------------------------------------------------
+# ==================================================
 
 @app.route("/")
 def home():
@@ -415,7 +475,8 @@ def home():
         "status": "running",
         "check_interval_seconds": CHECK_INTERVAL,
         "request_timeout_seconds": TIMEOUT,
-        "configured_urls": len(TARGETS)
+        "configured_urls": len(TARGETS),
+        "telegram_topic_enabled": bool(ADMIN_TOPIC_ID)
     })
 
 
@@ -443,16 +504,16 @@ def status():
     })
 
 
-# --------------------------------------------------
-# START BACKGROUND MONITOR
-# --------------------------------------------------
+# ==================================================
+# START MONITOR
+# ==================================================
 
 start_monitor()
 
-send_telegram("✅ Render Monitor Bot connected successfully!")
-# --------------------------------------------------
+
+# ==================================================
 # LOCAL EXECUTION
-# --------------------------------------------------
+# ==================================================
 
 if __name__ == "__main__":
 
