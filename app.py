@@ -338,7 +338,8 @@ def check_url(target):
     if current_status == "down":
 
         message = (
-            "🚨 RENDER SERVICE DOWN\n\n"
+            "🚨 RENDER SERVICE DOWN BABY (+_+) \n"
+            "❤️Here Is The Info Darling (>.<)\n\n"
             f"🌐 URL: {url}\n"
             f"📧 Render Account: {email}\n"
             f"❌ Status: {status_code}\n"
@@ -354,7 +355,8 @@ def check_url(target):
     else:
 
         message = (
-            "✅ RENDER SERVICE RECOVERED\n\n"
+            "✅ RENDER SERVICE RECOVERED BABY (^_^) \n"
+            "❤️Here Is The Info Darling (>.<) \n\n"
             f"🌐 URL: {url}\n"
             f"📧 Render Account: {email}\n"
             f"🟢 Status: HTTP {status_code}\n"
@@ -510,7 +512,8 @@ def status():
 
 start_monitor()
 send_telegram(
-    "✅ Render Monitor connected to the selected group topic!"
+    "✅ Render Monitor connected to the selected group topic Darling >_<! \n"
+    "❤️ How Are You My Baby 😘 (>.<)"
 )
 
 # ==================================================
