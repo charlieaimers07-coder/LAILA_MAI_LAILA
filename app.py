@@ -218,7 +218,11 @@ def check_url(target):
 
     email = str(
         target.get("email", "Not provided")
-    ).strip()
+    ).strip() or "Not provided"
+
+    course_name = str(
+        target.get("course_name", "Not provided")
+    ).strip() or "Not provided"
 
     if not url or not validate_url(url):
 
@@ -340,6 +344,7 @@ def check_url(target):
         message = (
             "🚨 RENDER SERVICE DOWN BABY (+_+) \n"
             "❤️Here Is The Info Darling (>.<)\n\n"
+            f"📚 Course: {course_name}\n"
             f"🌐 URL: {url}\n"
             f"📧 Render Account: {email}\n"
             f"❌ Status: {status_code}\n"
@@ -357,6 +362,7 @@ def check_url(target):
         message = (
             "✅ RENDER SERVICE RECOVERED BABY (^_^) \n"
             "❤️Here Is The Info Darling (>.<) \n\n"
+            f"📚 Course: {course_name}\n"
             f"🌐 URL: {url}\n"
             f"📧 Render Account: {email}\n"
             f"🟢 Status: HTTP {status_code}\n"
